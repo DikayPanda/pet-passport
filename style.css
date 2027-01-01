@@ -156,3 +156,8 @@ textarea{line-height:1.45;resize:vertical}
 .agenda .permission{color:#ae3a52}
 em small{text-align:right}
 input[type=date],input[type=time]{appearance:none;-webkit-appearance:none;max-width:100%;display:block}
+.extra{margin:18px 0;background:#fff;border-radius:17px;padding:0 15px}
+.extra summary{cursor:pointer;padding:16px 0;color:var(--accent);font-weight:600;letter-spacing:-.3px}
+.extra[open]{padding-bottom:4px}
+.extra input,.extra textarea{background:#f4f4fa}
+form h3{margin:24px 0 12px;letter-spacing:-.4px}

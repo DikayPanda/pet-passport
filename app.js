@@ -1,5 +1,7 @@
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), nav=$('nav')
 const paths={
+ surgery:'M3 21h5l5-5-5-5-4 4zM9 12l9-9a2 2 0 0 1 3 3l-9 9M6 17l-3 4m12-2h6m-3-3v6',
+ teeth:'M12 5C7 1 2 4 4 10c1 3 1 11 4 11 2 0 1-8 4-8s2 8 4 8c3 0 3-8 4-11 2-6-3-9-8-5zm0 0 2 1',
  toy:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM3 8q9 0 10-6M11 22q1-6 10-6',
  treat:'M8 5a3 3 0 1 0-5 3 3 3 0 0 0 4 4l5 5a3 3 0 0 0 4 4 3 3 0 1 0 5-5 3 3 0 0 0-4-4l-5-5a3 3 0 0 0-4-2Z',
  heart:'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
@@ -25,6 +27,8 @@ const types={
  food:['Питание','#ee8716','Корм или продукт','Размер порции','Дата кормления'],
  breath:['Дыхание','#07aab5','Вдохов в минуту','Состояние питомца','Дата измерения','вд/мин'],
  vet:['Ветеринар','#22ac73','Причина визита','Клиника и врач','Дата визита'],
+ surgery:['Операции','#e45f53','Операция или вмешательство','Клиника и врач','Дата вмешательства'],
+ teeth:['Зубы','#129eb2','Наблюдение или процедура','Зуб или область','Дата записи'],
  weight:['Вес','#8361ed','Вес в кг','','Дата взвешивания','кг']
 }
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -43,6 +47,8 @@ function example(k,n,value,detail='',next){
 example('drug',0,'Симпарика','1 таблетка',30)
 example('vaccine',-340,'Nobivac DHPPi','',25)
 example('vet',-8,'Плановый осмотр','Ветклиника')
+example('teeth',-8,'Осмотр зубов','Верхняя челюсть')
+example('surgery',-98,'Обработка раны','Ветклиника')
 example('worm',-80,'Мильбемакс','',10)
 example('toy',-5,'Мяч','Резина')
 example('treat',-1,'Печенье','1 шт.')
@@ -75,8 +81,13 @@ function tile(k){
  <small>${l?(l.date===day()?'Сегодня':fmt(l.date))+(l.time?' · '+l.time:''):'Нет записей'}</small></div>`,'tile '+(unit?'num':''))
 }
 function row(l,plan=false){
- const preview=!plan&&l.k==='vet'&&(l.conclusion||l.advice)
- const summary=preview?`<small class="report">${l.conclusion?'Заключение':'Рекомендации'} · ${esc(preview)}</small>`:''
+ const preview={
+  vet:l.conclusion?['Заключение',l.conclusion]:['Рекомендации',l.advice],
+  surgery:l.outcome?['Результат',l.outcome]:['Уход',l.advice],
+  teeth:l.condition?['Состояние',l.condition]:['Уход',l.advice],
+  food:['Добавки',l.supplements]
+ }[l.k]
+ const summary=!plan&&preview?.[1]?`<small class="report">${preview[0]} · ${esc(preview[1])}</small>`:''
  return line('record:'+l.id,`<b>${val(l)}</b>${summary}`,stamp(l.k),plan?[types[l.k][0],repeats[l.repeat]].filter(Boolean).join(' · '):' '+[fmt(l.date,true),l.time,l.detail,l.next&&[repeats[l.repeat]||'Далее',fmt(l.next),l.at,l.at2].filter(Boolean).join(' ')].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+(l.at?'<small>'+esc(l.at)+'</small>':'')+'</em>':''}<svg`)
 }
 const defaultFavorites=['weight','breath','vaccine','drug']
@@ -299,16 +310,33 @@ function setupPhoto(p){
   return {photo:pic,photoSource:source,crop:position}
  }
 }
+function multiline(key,title,value,hint=''){
+ return `<label>${title}<textarea rows="3" name="${key}" maxlength="8000" placeholder="${esc(hint)}">${esc(value)}</textarea></label>`
+}
+function healthFields(p){
+ return '<h3>Важная информация</h3>'+
+ field('allergy','Аллергии',p.allergy)+
+ '<label>Кастрация / стерилизация<select name="neuter"><option value="">Неизвестно</option><option>Не проводилась</option><option>Кастрация</option><option>Стерилизация</option></select></label>'+
+ '<div class="procedure">'+field('neuterDate','Дата операции',p.neuterDate,'type="date" max="'+day()+'"')+
+ field('neuterClinic','Клиника и врач',p.neuterClinic)+'</div>'+
+ multiline('health','Особенности здоровья',p.health,'Хронические заболевания, ограничения')+
+ '<details class="extra"><summary>Дополнительная информация</summary>'+
+ field('breeder','Имя заводчика',p.breeder)+field('kennel','Питомник',p.kennel)+
+ field('breederPhone','Телефон заводчика',p.breederPhone,'type="tel"')+
+ multiline('breederInfo','Другие сведения о заводчике',p.breederInfo,'Почта, адрес, ссылки')+'</details>'
+}
 function profile(p={}){
  show(p.id?'Паспорт питомца':'Новый питомец',
  '<label class="photo">'+avatar(p)+'<input type="file" accept="image/*" hidden>Выбрать фото</label>'+cropControls+btn('editCrop','Настроить фото','editCrop')+btn('clear','Убрать фото','clear')+
  field('name','Кличка *',p.name,'required')+field('species','Вид',p.species||'Собака')+field('breed','Порода',p.breed)+
  '<label>Пол<select name="sex"><option value="">Не указан</option><option>Самец</option><option>Самка</option></select></label>'+
  field('birth','Дата рождения',p.birth,'type="date" max="'+day()+'"')+
- field('weight','Вес в кг',p.id?logs('weight')[0]?.value:'',number)+field('color','Окрас',p.color)+field('chip','Номер чипа',p.chip)+field('allergy','Аллергии',p.allergy)+note(p.note)+
+ field('weight','Вес в кг',p.id?logs('weight')[0]?.value:'',number)+field('color','Окрас',p.color)+field('chip','Номер чипа',p.chip)+healthFields(p)+note(p.note)+
  (p.id?btn('deletePet','Удалить питомца','danger'):''),
  async data=>{
   if(!data.name)throw Error('Укажите кличку')
+  if($('.procedure').hidden)data.neuterDate=data.neuterClinic=''
+  if(data.neuterDate&&data.birth&&data.neuterDate<data.birth)throw Error('Дата операции раньше даты рождения')
   const picture=readPhoto()
   await commit((s,old)=>{
    let current=p.id?old:{id:crypto.randomUUID(),logs:[]}
@@ -319,7 +347,11 @@ function profile(p={}){
    s.active=current.id
   })
  })
- $('select').value=p.sex||''
+ $('[name=sex]').value=p.sex||''
+ const status=$('[name=neuter]')
+ status.value=p.neuter||''
+ status.onchange=()=>$('.procedure').hidden=!['Кастрация','Стерилизация'].includes(status.value)
+ status.onchange()
  const readPhoto=setupPhoto(p)
 }
 const eventNames={drug:'Следующий приём',vet:'Следующий визит',vaccine:'Следующая прививка',worm:'Следующая обработка'}
@@ -457,12 +489,25 @@ function checkReminders(){
 }
 setInterval(checkReminders,10000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()})
+function recordDetails(k,l){
+ if(k==='food')return multiline('supplements','Добавки в корм',l.supplements,'Название и количество каждой добавки с новой строки')
+ if(k==='surgery')return field('reason','Причина вмешательства',l.reason)+
+  field('anesthesia','Анестезия',l.anesthesia)+
+  multiline('outcome','Ход и результат операции',l.outcome)+
+  multiline('advice','Восстановление и назначения',l.advice)
+ if(k==='teeth')return multiline('condition','Состояние зубов и дёсен',l.condition)+
+  field('dentist','Клиника и врач',l.dentist)+
+  multiline('advice','Лечение и уход',l.advice)
+ return ''
+}
 function record(k,l={}){
  const [title,,first,second,date,unit]=types[k]
  if(pet()===demo)return show(title,'<p>Это пример записи. Создайте паспорт, чтобы вести свою историю.</p>'+(l.id?'<section><p>'+esc(first)+' · '+val(l)+'</p><p>'+esc(l.detail)+' '+fmt(l.date,true)+'</p></section>':'')+startButton())
  show(title,field('value',first+' *',l.value,'required '+(unit?number:''))+
- (second?field('detail',second,l.detail):'')+field('date',date,l.date||day(),'required type="date" max="'+day()+'"')+
+ (second?field('detail',second,l.detail):'')+(k==='food'?recordDetails(k,l):'')+
+ field('date',date,l.date||day(),'required type="date" max="'+day()+'"')+
  field('time','Время',l.time??new Date().toTimeString().slice(0,5),'type="time"')+
+ (k==='food'?'':recordDetails(k,l))+
  (k==='vet'?`<label>Заключение ветеринара<textarea rows="5" name="conclusion" maxlength="16000" placeholder="Результаты осмотра, диагноз">${esc(l.conclusion)}</textarea></label>
  <label>Назначения и рекомендации<textarea rows="4" name="advice" maxlength="16000" placeholder="Назначения врача и дальнейший уход">${esc(l.advice)}</textarea></label>`:'')+
  agenda(k,l)+note(l.note)+(l.id?btn('delete:'+l.id,'Удалить запись','danger'):''),

@@ -1,5 +1,5 @@
 const prefix='lapa-passport-'
-const version=prefix+'4'
+const version=prefix+'5'
 const files=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./paw-180.png','./paw-192.png','./paw-512.png','./dog.webp']
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache=await caches.open(version)
