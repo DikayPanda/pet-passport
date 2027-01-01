@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), nav=$('nav')
 const paths={
+ family:'M8 22C6 20 1 17 1 13a3.7 3.7 0 0 1 7-1 3.7 3.7 0 0 1 7 1c0 3-5 7-7 9ZM18 9C16 8 13 6 13 4a2.6 2.6 0 0 1 5-1 2.6 2.6 0 0 1 5 1c0 2-3 4-5 5Z',
  surgery:'M3 21h5l5-5-5-5-4 4zM9 12l9-9a2 2 0 0 1 3 3l-9 9M6 17l-3 4m12-2h6m-3-3v6',
  teeth:'M12 5C7 1 2 4 4 10c1 3 1 11 4 11 2 0 1-8 4-8s2 8 4 8c3 0 3-8 4-11 2-6-3-9-8-5zm0 0 2 1',
  toy:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM3 8q9 0 10-6M11 22q1-6 10-6',
@@ -17,7 +18,7 @@ const paths={
  down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
  paw:'M5 18Q5 15 10 11Q12 9 14 11Q19 15 19 18Q19 22 12 20Q5 22 5 18M2 8a1.6 2 0 1 0 3.2 0A1.6 2 0 1 0 2 8M7 4a1.6 2 0 1 0 3.2 0A1.6 2 0 1 0 7 4M14 4a1.6 2 0 1 0 3.2 0A1.6 2 0 1 0 14 4M19 8a1.6 2 0 1 0 3.2 0A1.6 2 0 1 0 19 8'
 }
-const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['heart','paw','grid'].includes(k)?'currentColor':'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['heart','paw','grid','family'].includes(k)?'currentColor':'none'}" stroke="currentColor" stroke-width="${k==='family'?0:2}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
 const types={
  vaccine:['Прививки','#1684fa','Вакцина','Серия вакцины','Дата прививки'],
  drug:['Лекарства','#f05277','Препарат','Дозировка','Дата приёма'],
@@ -29,6 +30,7 @@ const types={
  vet:['Ветеринар','#22ac73','Причина визита','Клиника и врач','Дата визита'],
  surgery:['Операции','#e45f53','Операция или вмешательство','Клиника и врач','Дата вмешательства'],
  teeth:['Зубы','#129eb2','Наблюдение или процедура','Зуб или область','Дата записи'],
+ family:['Разведение','#ef5088'],
  weight:['Вес','#8361ed','Вес в кг','','Дата взвешивания','кг']
 }
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -49,6 +51,9 @@ example('vaccine',-340,'Nobivac DHPPi','',25)
 example('vet',-8,'Плановый осмотр','Ветклиника')
 example('teeth',-8,'Осмотр зубов','Верхняя челюсть')
 example('surgery',-98,'Обработка раны','Ветклиника')
+demo.logs.push({id:'demo-mate',k:'family',kind:'mate',value:'Луна',date:day(-170),result:'Беременность подтверждена'},
+ {id:'demo-litter',k:'family',kind:'litter',value:'Помёт № 1',mateId:'demo-mate',date:day(-107),count:'2'},
+ ...['Рэй','Лея'].map((value,i)=>({id:'demo-baby'+i,k:'family',kind:'baby',litterId:'demo-litter',value,sex:i?'Самка':'Самец',date:day(-107),status:'Остался у владельца'})))
 example('worm',-80,'Мильбемакс','',10)
 example('toy',-5,'Мяч','Резина')
 example('treat',-1,'Печенье','1 шт.')
@@ -126,7 +131,7 @@ function render(){
  main.innerHTML=`<header>${category?btn('back',icon('back'),'circle','Назад'):''}<h1>${category?types[category][0]:tab==='home'?'Сводка':'Обзор'}</h1>
  ${p===demo?btn('demo','Пример','example'):''}
  <div class="spacer"></div>${!installed()&&!category?btn('install',icon('down')+'<span>Установить</span>','install','Установить приложение'):''}${btn('plus',icon('plus'),'circle','Добавить')}${btn('pets',avatar(p),'','Мои питомцы')}</header>`+
- (category?btn('add:'+category,icon('plus')+'Добавить запись','primary')+'<h2>История</h2><section>'+(logs(category).map(l=>row(l)).join('')||'<p>Записей пока нет</p>')+'</section>':tab==='home'?home(p):list())
+ (category==='family'?familyView():category?btn('add:'+category,icon('plus')+'Добавить запись','primary')+'<h2>История</h2><section>'+(logs(category).map(l=>row(l)).join('')||'<p>Записей пока нет</p>')+'</section>':tab==='home'?home(p):list())
 }
 function show(title,body,save){
  dialog.innerHTML='<header><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'circle','Закрыть')+'</header>'+(save?'<form>'+body+'<button class="primary">Сохранить</button></form>':body)+'<p class="error" role="alert"></p>'
@@ -158,7 +163,7 @@ function commit(change){
   const tx=db.transaction('data','readwrite')
   tx.objectStore('data').put(copy,'passport')
   tx.oncomplete=()=>{
-   if(copy.active!==state.active){tab='home';category='';scrollTo(0,0)}
+   if(copy.active!==state.active){familyTab='mate';tab='home';category='';scrollTo(0,0)}
    state=copy
    dialog.close()
    render()
@@ -327,11 +332,11 @@ function healthFields(p){
 }
 function profile(p={}){
  show(p.id?'Паспорт питомца':'Новый питомец',
- '<label class="photo">'+avatar(p)+'<input type="file" accept="image/*" hidden>Выбрать фото</label>'+cropControls+btn('editCrop','Настроить фото','editCrop')+btn('clear','Убрать фото','clear')+
+ photoControls(p)+
  field('name','Кличка *',p.name,'required')+field('species','Вид',p.species||'Собака')+field('breed','Порода',p.breed)+
  '<label>Пол<select name="sex"><option value="">Не указан</option><option>Самец</option><option>Самка</option></select></label>'+
  field('birth','Дата рождения',p.birth,'type="date" max="'+day()+'"')+
- field('weight','Вес в кг',p.id?logs('weight')[0]?.value:'',number)+field('color','Окрас',p.color)+field('chip','Номер чипа',p.chip)+healthFields(p)+note(p.note)+
+ field('weight','Вес в кг',p.id?logs('weight')[0]?.value:'',number)+field('color','Окрас',p.color)+field('chip','Номер чипа',p.chip)+healthFields(p)+parentFields(p)+note(p.note)+
  (p.id?btn('deletePet','Удалить питомца','danger'):''),
  async data=>{
   if(!data.name)throw Error('Укажите кличку')
@@ -501,6 +506,10 @@ function recordDetails(k,l){
  return ''
 }
 function record(k,l={}){
+ if(k==='family'){
+  if(category==='family')return familyForm(familyTab)
+  return show('Разведение',familyTabs().map(k=>line('familyAdd:'+k,familyAdd[k],stamp('family'))).join(''))
+ }
  const [title,,first,second,date,unit]=types[k]
  if(pet()===demo)return show(title,'<p>Это пример записи. Создайте паспорт, чтобы вести свою историю.</p>'+(l.id?'<section><p>'+esc(first)+' · '+val(l)+'</p><p>'+esc(l.detail)+' '+fmt(l.date,true)+'</p></section>':'')+startButton())
  show(title,field('value',first+' *',l.value,'required '+(unit?number:''))+
@@ -545,14 +554,32 @@ function restore(){
   try{
    pets=JSON.parse(await $('form input').files[0].text()).pets
    if(!Array.isArray(pets)||!pets.length)throw Error()
+   const ids=new Map()
+   const renew=item=>{
+    const fresh=crypto.randomUUID()
+    if(item.id){
+     if(ids.has(item.id))throw Error()
+     ids.set(item.id,fresh)
+    }
+    item.id=fresh
+   }
    for(let p of pets){
     if(p.photoSource&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photoSource))throw Error()
     if('favorites' in p&&(!Array.isArray(p.favorites)||p.favorites.some(k=>!favoriteKeys.includes(k))||new Set(p.favorites).size!==p.favorites.length))throw Error()
     if(!p.name||!Array.isArray(p.logs)||Object.entries(p).some(([k,v])=>k!=='logs'&&k!=='favorites'&&typeof v!=='string')||(p.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo)))throw Error()
-    p.id=crypto.randomUUID()
+    renew(p)
     for(let l of p.logs){
      if(!Object.hasOwn(types,l.k)||!l.value||!/^\d{4}-\d\d-\d\d$/.test(l.date)||Object.values(l).some(v=>typeof v!=='string')||(types[l.k][5]&&!Number.isFinite(+l.value)))throw Error()
-     l.id=crypto.randomUUID()
+     if(l.k==='family'){
+      if(!['mate','pregnancy','litter','baby'].includes(l.kind))throw Error()
+      for(const src of [l.photo,l.photoSource])if(src&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(src))throw Error()
+     }
+     renew(l)
+    }
+   }
+   for(const p of pets)for(const item of [p,...p.logs]){
+    for(const key of ['motherId','fatherId','partnerId','childId','mateId','pregnancyId','litterId']){
+     if(item[key])item[key]=ids.get(item[key])||''
     }
    }
   }catch{throw Error('Выберите файл копии «Лапы» в формате JSON')}
@@ -566,6 +593,16 @@ document.addEventListener('click',async e=>{
  try{
  switch(a){
  case 'close':return dialog.close()
+ case 'related':{
+  const selected=familyTab
+  await commit(s=>s.active=id)
+  familyTab=selected;tab='browse';category='family';break
+ }
+ case 'familyTab':familyTab=id;break
+ case 'familyAdd':return familyForm(id)
+ case 'familyEdit':{const item=familyItem(id);return familyForm(item.kind,item)}
+ case 'baby':return familyForm('baby',{},id)
+ case 'familyDelete':return await removeFamily(id)
  case 'favorites':return editFavorites(p)
  case 'home':case 'browse':tab=a;category='';break
  case 'back':category='';break

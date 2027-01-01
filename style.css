@@ -161,3 +161,14 @@ input[type=date],input[type=time]{appearance:none;-webkit-appearance:none;max-wi
 .extra[open]{padding-bottom:4px}
 .extra input,.extra textarea{background:#f4f4fa}
 form h3{margin:24px 0 12px;letter-spacing:-.4px}
+.segments{display:flex;padding:4px;border-radius:28px;background:#e4e4f1;box-shadow:inset 0 1px 3px #36386c10}
+.segments button{justify-content:center;flex:1;padding:11px 5px;border-radius:24px;font-size:15px;font-weight:600;color:#65657b}
+.segments button.selected{background:#fffe;color:var(--accent);box-shadow:0 2px 6px #28286218}
+.familyCard{margin-bottom:16px}
+.familyCard .line:first-child{background:linear-gradient(105deg,#fff,#fff6fa)}
+.familyEmpty{display:grid;justify-items:center;text-align:center;padding:30px 14px 18px;color:var(--gray)}
+.addBaby,.passportLink{width:100%;color:var(--accent);justify-content:center;gap:8px;font-weight:600;padding:15px;border-top:1px solid #eeeef4}
+.passportLink{background:#e8e7ff;border-radius:18px;overflow-wrap:anywhere}
+.manual{border:0;padding:0;margin:0;min-width:0}
+@media(max-width:500px){.segments button{font-size:clamp(11px,3.35vw,15px);letter-spacing:-.3px}.segments button:nth-child(2){flex:1.35}}
+@media(max-width:370px){header:has([data-action=back]) h1{font-size:22px}}
