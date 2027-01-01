@@ -1,5 +1,7 @@
 const $=s=>document.querySelector(s), main=$('main'), dialog=$('dialog'), nav=$('nav')
 const paths={
+ toy:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM3 8q9 0 10-6M11 22q1-6 10-6',
+ treat:'M8 5a3 3 0 1 0-5 3 3 3 0 0 0 4 4l5 5a3 3 0 0 0 4 4 3 3 0 1 0 5-5 3 3 0 0 0-4-4l-5-5a3 3 0 0 0-4-2Z',
  heart:'M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z',
  grid:'M4 3h5v6H3V4z M15 3h5l1 1v5h-6z M3 15h6v6H4l-1-1z M15 15h6v5l-1 1h-5z',
  plus:'M12 4v16M4 12h16', right:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6', close:'M6 6l12 12M6 18 18 6',
@@ -18,6 +20,8 @@ const types={
  vaccine:['Прививки','#1684fa','Вакцина','Серия вакцины','Дата прививки'],
  drug:['Лекарства','#f05277','Препарат','Дозировка','Дата приёма'],
  worm:['Гельминты','#9950e8','Препарат','Дозировка','Дата обработки'],
+ toy:['Игрушки','#387ae8','Название игрушки','Материал или бренд','Дата покупки'],
+ treat:['Лакомства','#d47830','Лакомство','Количество','Дата угощения'],
  food:['Питание','#ee8716','Корм или продукт','Размер порции','Дата кормления'],
  breath:['Дыхание','#07aab5','Вдохов в минуту','Состояние питомца','Дата измерения','вд/мин'],
  vet:['Ветеринар','#22ac73','Причина визита','Клиника и врач','Дата визита'],
@@ -40,6 +44,8 @@ example('drug',0,'Симпарика','1 таблетка',30)
 example('vaccine',-340,'Nobivac DHPPi','',25)
 example('vet',-8,'Плановый осмотр','Ветклиника')
 example('worm',-80,'Мильбемакс','',10)
+example('toy',-5,'Мяч','Резина')
+example('treat',-1,'Печенье','1 шт.')
 example('food',0,'Сухой корм','150 г')
 ;[28,28.2,28.1,28.6,28.4,28.7,28.9,28.7,28.8,29,28.9,29.3,29.2,29.5].forEach((v,i)=>example('weight',i*3-39,v))
 ;[16,20,17,18,16,19,21,17,19,16,20,18,22,18].forEach((v,i)=>example('breath',i-13,v,'В покое'))
@@ -71,7 +77,7 @@ function tile(k){
 function row(l,plan=false){
  const preview=!plan&&l.k==='vet'&&(l.conclusion||l.advice)
  const summary=preview?`<small class="report">${l.conclusion?'Заключение':'Рекомендации'} · ${esc(preview)}</small>`:''
- return line('record:'+l.id,`<b>${val(l)}</b>${summary}`,stamp(l.k),plan?types[l.k][0]:' '+[fmt(l.date,true),l.time,l.detail].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+'</em>':''}<svg`)
+ return line('record:'+l.id,`<b>${val(l)}</b>${summary}`,stamp(l.k),plan?[types[l.k][0],repeats[l.repeat]].filter(Boolean).join(' · '):' '+[fmt(l.date,true),l.time,l.detail,l.next&&[repeats[l.repeat]||'Далее',fmt(l.next),l.at,l.at2].filter(Boolean).join(' ')].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+(l.at?'<small>'+esc(l.at)+'</small>':'')+'</em>':''}<svg`)
 }
 const defaultFavorites=['weight','breath','vaccine','drug']
 const favoriteKeys=[...defaultFavorites,...Object.keys(types).filter(k=>!defaultFavorites.includes(k))]
@@ -91,13 +97,7 @@ function editFavorites(p){
 }
 function home(p){
  const favorites=p.favorites??defaultFavorites
- const seen=new Set()
- const plans=logs().filter(l=>{
-  const key=l.k+':'+(types[l.k][5]?'':l.value.toLowerCase())
-  if(seen.has(key))return false
-  seen.add(key)
-  return l.next
- }).sort((a,b)=>a.next.localeCompare(b.next))
+ const plans=upcoming(p)
  return btn('profile',`<div class="about"><div class="name">${esc(p.name)} ${p.sex?'<span>'+(p.sex==='Самец'?'♂':'♀')+'</span>':''}</div>
  <div class="breed">${esc(p.breed||p.species)}</div>
  <div class="stats"><div>Возраст<b>${age(p.birth)}</b></div><div>Вес<b>${logs('weight')[0]?val(logs('weight')[0]):'—'}</b></div><div>Окрас<b>${esc(p.color||'—')}</b></div></div></div>
@@ -151,6 +151,7 @@ function commit(change){
    state=copy
    dialog.close()
    render()
+   checkReminders()
    resolve()
   }
   tx.onabort=()=>reject(Error('Не удалось сохранить данные. Проверьте свободное место.'))
@@ -166,7 +167,7 @@ function init(){
  req.onsuccess=()=>{
   db=req.result
   const read=db.transaction('data').objectStore('data').get('passport')
-  read.onsuccess=()=>{if(read.result)state=read.result;render()}
+  read.onsuccess=()=>{if(read.result)state=read.result;render();checkReminders()}
   read.onerror=()=>failure(read.error)
  }
 }
@@ -321,6 +322,141 @@ function profile(p={}){
  $('select').value=p.sex||''
  const readPhoto=setupPhoto(p)
 }
+const eventNames={drug:'Следующий приём',vet:'Следующий визит',vaccine:'Следующая прививка',worm:'Следующая обработка'}
+const repeats={once:'Один раз',morning:'Ежедневно утром',midday:'Ежедневно днём',evening:'Ежедневно вечером',twice:'Утром и вечером',daily:'Ежедневно в своё время',weekly:'Раз в неделю'}
+const times=l=>l.repeat==='twice'?[l.at,l.at2]:[l.at||'09:00']
+function due(l,date){
+ if(!l.next||date<l.next||l.until&&date>l.until)return false
+ if(!l.repeat||l.repeat==='once')return date===l.next
+ return l.repeat!=='weekly'||(Date.parse(date)-Date.parse(l.next))%604800000===0
+}
+function upcoming(p){
+ const now=new Date().toTimeString().slice(0,5),out=[]
+ for(const l of p.logs){
+  if(!l.next)continue
+  if(!l.repeat||l.repeat==='once'){
+   if(l.next>day()||l.next===day()&&(!l.at||l.at>=now))out.push(l)
+   continue
+  }
+  for(let i=0;i<=7;i++){
+   const date=l.next>day()?l.next:day(i)
+   if(!due(l,date))continue
+   const at=times(l).find(t=>date>day()||t>=now)
+   if(at){out.push({...l,next:date,at});break}
+  }
+ }
+ return out.sort((a,b)=>(a.next+(a.at||'')).localeCompare(b.next+(b.at||'')))
+}
+function agenda(k,l){
+ if(!eventNames[k]&&!l.next)return ''
+ const options=k==='drug'?Object.entries(repeats):[['once','Указать дату']]
+ return `<section class="agenda">
+ <label>${eventNames[k]||'Сохранённое событие'}<select name="repeat"><option value="">Не планировать</option>${options.map(([v,t])=>`<option value="${v}" ${(l.repeat||(l.next?'once':''))===v?'selected':''}>${t}</option>`).join('')}</select></label>
+ <fieldset hidden>
+ ${field('next','Дата начала',l.next,'required type="date"')}
+ ${field('at','Время события',l.at||'09:00','required type="time"')}
+ ${field('at2','Вечером',l.at2||'20:00','required type="time"')}
+ ${field('until','Дата окончания включительно',l.until,'type="date"')}
+ <label class="choice">Уведомлять при открытой «Лапе»<input name="notify" type="checkbox" value="yes" ${l.notify==='yes'?'checked':''}></label>
+ <small class="permission"></small>
+ ${btn('calendar','Скачать для календаря (.ics)','calendar')}
+ <small>Чтобы получать напоминания при закрытой «Лапе», импортируйте файл в календарь. Изменения в приложении не обновят календарь.</small>
+ </fieldset></section>`
+}
+function checkSchedule(d){
+ if(!d.repeat)return
+ if(d.next<d.date)throw Error('Событие не может быть раньше записи')
+ if(d.until&&d.until<d.next)throw Error('Окончание раньше начала расписания')
+ if(d.repeat==='twice'&&d.at2<=d.at)throw Error('Вечерний приём должен быть позже утреннего')
+}
+function setupAgenda(k,l){
+ const box=$('.agenda')
+ if(!box)return
+ const f=$('form'),fields=f.elements,group=box.querySelector('fieldset')
+ const {repeat,next,at,at2,until,notify}=fields
+ function update(changed){
+  const r=repeat.value
+  group.hidden=group.disabled=!r
+  at2.disabled=at2.parentElement.hidden=r!=='twice'
+  until.disabled=until.parentElement.hidden=r==='once'||!r
+  next.parentElement.firstChild.textContent=r==='once'?'Дата события':'Дата начала'
+  at.parentElement.firstChild.textContent=r==='twice'?'Утром':'Время события'
+  if(changed&&r){
+   if(!next.value&&r!=='once')next.value=day(1)
+   at.value=({morning:'08:00',midday:'13:00',evening:'20:00',twice:'08:00'})[r]||at.value
+  }
+ }
+ repeat.onchange=()=>update(true)
+ update(false)
+ const message=$('.permission')
+ if(!('Notification' in window)||!('serviceWorker' in navigator)){
+  notify.checked=false
+  notify.disabled=true
+  message.textContent='Системные уведомления недоступны на этом устройстве.'
+ }else{
+  if(Notification.permission!=='granted')notify.checked=false
+  notify.onchange=async()=>{
+   message.textContent=''
+   if(!notify.checked)return
+   try{
+    if(Notification.permission==='granted'||await Notification.requestPermission()==='granted')return
+   }catch{}
+   notify.checked=false
+   message.textContent='Уведомления не разрешены. Проверьте настройки устройства.'
+  }
+ }
+ $('.calendar').onclick=()=>{
+  if(!f.reportValidity())return
+  const data=Object.fromEntries(new FormData(f))
+  try{
+   checkSchedule(data)
+   calendar(k,data,l.id||crypto.randomUUID())
+   $('.error').textContent=''
+  }catch(err){failure(err)}
+ }
+}
+function calendar(k,d,id){
+ const compact=date=>date.replaceAll('-','')
+ const title=[pet().name,types[k][0],d.value].join(' · ').replace(/[\r\n]/g,' ').replace(/([\\;,])/g,'\\$1')
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Lapa//Passport//RU']
+ times(d).forEach((t,i)=>{
+  lines.push('BEGIN:VEVENT','UID:'+id+'-'+i+'@lapa','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
+   'DTSTART:'+compact(d.next)+'T'+t.replace(':','')+'00','DURATION:PT15M','SUMMARY:'+title)
+  if(d.repeat!=='once')lines.push('RRULE:FREQ='+(d.repeat==='weekly'?'WEEKLY':'DAILY')+(d.until?';UNTIL='+compact(d.until)+'T235959':''))
+  lines.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:PT0S','END:VALARM','END:VEVENT')
+ })
+ lines.push('END:VCALENDAR','')
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}))
+ a.download='lapa-'+d.next+'.ics'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+const sentAlerts=new Map()
+let lastMinute=''
+function checkReminders(){
+ const date=day(),now=new Date().toTimeString().slice(0,5)
+ if(lastMinute!==date+now){
+  lastMinute=date+now
+  if(!category&&tab==='home'&&!dialog.open)render()
+ }
+ if(window.Notification?.permission!=='granted'||!navigator.serviceWorker)return
+ for(const p of state.pets)for(const l of p.logs){
+  if(l.notify!=='yes'||!due(l,date)||!times(l).includes(now))continue
+  const key='lapa-alert-'+l.id
+  if(sentAlerts.get(key)===date+now)continue
+  sentAlerts.set(key,date+now)
+  try{
+   if(localStorage.getItem(key)===date+now)continue
+   localStorage.setItem(key,date+now)
+  }catch{}
+  navigator.serviceWorker.ready.then(reg=>reg.showNotification('Лапа · '+p.name,{
+   body:types[l.k][0]+' · '+l.value,icon:'./paw-192.png',tag:key
+  })).catch(()=>toast('Напоминание · '+p.name+' · '+l.value))
+ }
+}
+setInterval(checkReminders,10000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkReminders()})
 function record(k,l={}){
  const [title,,first,second,date,unit]=types[k]
  if(pet()===demo)return show(title,'<p>Это пример записи. Создайте паспорт, чтобы вести свою историю.</p>'+(l.id?'<section><p>'+esc(first)+' · '+val(l)+'</p><p>'+esc(l.detail)+' '+fmt(l.date,true)+'</p></section>':'')+startButton())
@@ -329,15 +465,17 @@ function record(k,l={}){
  field('time','Время',l.time??new Date().toTimeString().slice(0,5),'type="time"')+
  (k==='vet'?`<label>Заключение ветеринара<textarea rows="5" name="conclusion" maxlength="16000" placeholder="Результаты осмотра, диагноз">${esc(l.conclusion)}</textarea></label>
  <label>Назначения и рекомендации<textarea rows="4" name="advice" maxlength="16000" placeholder="Назначения врача и дальнейший уход">${esc(l.advice)}</textarea></label>`:'')+
- field('next',k==='vet'?'Следующий визит':'Следующая дата',l.next,'type="date"')+note(l.note)+(l.id?btn('delete:'+l.id,'Удалить запись','danger'):''),
+ agenda(k,l)+note(l.note)+(l.id?btn('delete:'+l.id,'Удалить запись','danger'):''),
  data=>{
   if(!data.value)throw Error('Заполните обязательное поле')
-  if(data.next&&data.next<data.date)throw Error('Следующая дата раньше даты записи')
+  checkSchedule(data)
+  if(data.notify&&window.Notification?.permission!=='granted')throw Error('Разрешите уведомления или выключите переключатель')
   return commit((s,p)=>{
    if(l.id)p.logs=p.logs.filter(x=>x.id!==l.id)
    p.logs.unshift({...data,k,id:l.id||crypto.randomUUID()})
   })
  })
+ setupAgenda(k,l)
 }
 const startButton=()=>btn(installed()?'new':'install',installed()?'Добавить питомца':'Установить приложение','primary')
 function install(){

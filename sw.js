@@ -1,5 +1,5 @@
 const prefix='lapa-passport-'
-const version=prefix+'3'
+const version=prefix+'4'
 const files=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./paw-180.png','./paw-192.png','./paw-512.png','./dog.webp']
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache=await caches.open(version)
@@ -15,5 +15,13 @@ self.addEventListener('fetch', e=>{
   e.respondWith((async()=>{
     const cache=await caches.open(version)
     return await cache.match(e.request.mode==='navigate'?'./':e.request,{ignoreSearch:true}) || fetch(e.request)
+  })())
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:'window'})
+    const app=tabs.find(tab=>tab.url.startsWith(self.registration.scope))
+    return app?app.focus():self.clients.openWindow(self.registration.scope)
   })())
 })
