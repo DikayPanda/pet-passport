@@ -69,7 +69,9 @@ function tile(k){
  <small>${l?(l.date===day()?'Сегодня':fmt(l.date))+(l.time?' · '+l.time:''):'Нет записей'}</small></div>`,'tile '+(unit?'num':''))
 }
 function row(l,plan=false){
- return line('record:'+l.id,`<b>${val(l)}</b>`,stamp(l.k),plan?types[l.k][0]:' '+[fmt(l.date,true),l.time,l.detail].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+'</em>':''}<svg`)
+ const preview=!plan&&l.k==='vet'&&(l.conclusion||l.advice)
+ const summary=preview?`<small class="report">${l.conclusion?'Заключение':'Рекомендации'} · ${esc(preview)}</small>`:''
+ return line('record:'+l.id,`<b>${val(l)}</b>${summary}`,stamp(l.k),plan?types[l.k][0]:' '+[fmt(l.date,true),l.time,l.detail].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+'</em>':''}<svg`)
 }
 const defaultFavorites=['weight','breath','vaccine','drug']
 const favoriteKeys=[...defaultFavorites,...Object.keys(types).filter(k=>!defaultFavorites.includes(k))]
@@ -173,20 +175,132 @@ function field(key,title,v='',attr=''){
 }
 const note=v=>'<label>Заметки<textarea name="note" maxlength="3000">'+esc(v)+'</textarea></label>'
 const number='type="number" step="any" min="0.001" inputmode="decimal"'
-async function photo(file){
- let img=new Image()
- img.src=URL.createObjectURL(file)
+async function decodePhoto(src){
+ const img=new Image()
+ img.src=src
  try{await img.decode()}catch{throw Error('Не удалось прочитать фото. Выберите JPEG или PNG.')}
- finally{URL.revokeObjectURL(img.src)}
- let c=document.createElement('canvas'),s=Math.min(img.width,img.height)
- c.width=c.height=Math.min(800,s)
- c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,c.width,c.height)
- return c.toDataURL('image/jpeg',.87)
+ return img
+}
+async function photoSource(file){
+ const url=URL.createObjectURL(file)
+ try{
+  const img=await decodePhoto(url)
+  const scale=Math.min(1,1920/Math.max(img.width,img.height))
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.max(1,Math.round(img.width*scale))
+  canvas.height=Math.max(1,Math.round(img.height*scale))
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#fff'
+  ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(img,0,0,canvas.width,canvas.height)
+  return canvas.toDataURL('image/jpeg',.9)
+ }finally{URL.revokeObjectURL(url)}
+}
+const cropControls=`<div class="crop" hidden>
+ <canvas width="800" height="800" tabindex="0" aria-label="Переместите фото пальцем или стрелками"></canvas>
+ <small>Переместите фото внутри круга</small>
+ <label>Масштаб <output></output><input type="range" min="1" max="6" step=".01" value="1"></label>
+ <div>${btn('resetCrop','Сбросить')}${btn('finishCrop','Готово')}</div>
+</div>`
+function setupPhoto(p){
+ const panel=$('.crop'),canvas=panel.querySelector('canvas'),slider=panel.querySelector('input')
+ const input=$('.photo input'),edit=$('.editCrop'),clear=$('.clear'),save=$('form .primary')
+ const points=new Map()
+ let source=p.photoSource||p.photo||'',pic=p.photo||'',position=p.crop||''
+ let img,x,y,zoom,size,dirty=false
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n))
+ function refresh(){
+  $('.photo .avatar').outerHTML=avatar({photo:pic})
+  edit.hidden=clear.hidden=!pic
+ }
+ function draw(){
+  zoom=clamp(zoom,1,6)
+  size=Math.min(img.width,img.height)/zoom
+  x=clamp(x,size/2,img.width-size/2)
+  y=clamp(y,size/2,img.height-size/2)
+  slider.value=zoom
+  panel.querySelector('output').textContent=Math.round(zoom*100)+' %'
+  canvas.getContext('2d').drawImage(img,x-size/2,y-size/2,size,size,0,0,800,800)
+  dirty=true
+ }
+ function finish(){
+  if(dirty){
+   position=[x,y,zoom].join(',')
+   pic=canvas.toDataURL('image/jpeg',.88)
+   dirty=false
+  }
+  panel.hidden=true
+  $('.photo').hidden=false
+  refresh()
+ }
+ async function start(file){
+  input.disabled=save.disabled=edit.disabled=clear.disabled=true
+  $('.error').textContent=''
+  try{
+   const next=file?await photoSource(file):source
+   const decoded=await decodePhoto(next)
+   if(!panel.isConnected||!dialog.open)return
+   source=next
+   img=decoded
+   const saved=file?[]:position.split(',').map(Number)
+   ;[x,y,zoom]=saved.length===3&&saved.every(Number.isFinite)?saved:[img.width/2,img.height/2,1]
+   panel.hidden=false
+   $('.photo').hidden=edit.hidden=clear.hidden=true
+   dialog.scrollTop=0
+   draw()
+  }catch(err){if(panel.isConnected)failure(err)}
+  finally{input.disabled=save.disabled=edit.disabled=clear.disabled=false}
+ }
+ input.onchange=()=>{
+  const file=input.files[0]
+  input.value=''
+  if(file)start(file)
+ }
+ edit.onclick=()=>start()
+ clear.onclick=()=>{source=pic=position='';refresh()}
+ $('.crop [data-action=finishCrop]').onclick=finish
+ $('.crop [data-action=resetCrop]').onclick=()=>{x=img.width/2;y=img.height/2;zoom=1;draw()}
+ slider.oninput=()=>{zoom=Number(slider.value);draw()}
+ canvas.onkeydown=e=>{
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(!delta)return
+  e.preventDefault()
+  x-=delta[0]*size/200;y-=delta[1]*size/200;draw()
+ }
+ function gesture(){
+  const [a,b=a]=points.values()
+  const r=canvas.getBoundingClientRect()
+  return {x:((a.clientX+b.clientX)/2-r.left)/r.width-.5,
+   y:((a.clientY+b.clientY)/2-r.top)/r.height-.5,
+   distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))}
+ }
+ canvas.onpointerdown=e=>{
+  if(points.size>=2)return
+  canvas.setPointerCapture(e.pointerId)
+  points.set(e.pointerId,e)
+ }
+ canvas.onpointermove=e=>{
+  if(!points.has(e.pointerId))return
+  const from=gesture()
+  points.set(e.pointerId,e)
+  const to=gesture()
+  const next=clamp(zoom*to.distance/from.distance,1,6)
+  x+=size*(from.x-to.x*zoom/next)
+  y+=size*(from.y-to.y*zoom/next)
+  zoom=next
+  draw()
+ }
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>points.delete(e.pointerId)
+ refresh()
+ return ()=>{
+  if(input.disabled)throw Error('Дождитесь загрузки фото')
+  if(dirty)finish()
+  return {photo:pic,photoSource:source,crop:position}
+ }
 }
 function profile(p={}){
- let pic=p.photo||''
  show(p.id?'Паспорт питомца':'Новый питомец',
- '<label class="photo">'+avatar(p)+'<input type="file" accept="image/*" hidden>Выбрать фото</label>'+btn('clear','Убрать фото','clear')+
+ '<label class="photo">'+avatar(p)+'<input type="file" accept="image/*" hidden>Выбрать фото</label>'+cropControls+btn('editCrop','Настроить фото','editCrop')+btn('clear','Убрать фото','clear')+
  field('name','Кличка *',p.name,'required')+field('species','Вид',p.species||'Собака')+field('breed','Порода',p.breed)+
  '<label>Пол<select name="sex"><option value="">Не указан</option><option>Самец</option><option>Самка</option></select></label>'+
  field('birth','Дата рождения',p.birth,'type="date" max="'+day()+'"')+
@@ -194,23 +308,18 @@ function profile(p={}){
  (p.id?btn('deletePet','Удалить питомца','danger'):''),
  async data=>{
   if(!data.name)throw Error('Укажите кличку')
-  const file=$('.photo input').files[0]
-  if(file)pic=await photo(file)
+  const picture=readPhoto()
   await commit((s,old)=>{
    let current=p.id?old:{id:crypto.randomUUID(),logs:[]}
    if(!p.id)s.pets.push(current)
    if(data.weight&&(!p.id||data.weight!==logs('weight')[0]?.value))current.logs.unshift({id:crypto.randomUUID(),k:'weight',value:data.weight,date:day(),time:new Date().toTimeString().slice(0,5)})
    delete data.weight
-   Object.assign(current,data,{photo:pic})
+   Object.assign(current,data,picture)
    s.active=current.id
   })
  })
  $('select').value=p.sex||''
- $('.photo input').onchange=e=>{
-  const file=e.target.files[0]
-  if(file) $('.photo .avatar').outerHTML=avatar({photo:URL.createObjectURL(file)})
- }
- $('.clear').onclick=()=>{pic='';$('.photo input').value='';$('.photo .avatar').outerHTML=avatar({})}
+ const readPhoto=setupPhoto(p)
 }
 function record(k,l={}){
  const [title,,first,second,date,unit]=types[k]
@@ -218,7 +327,9 @@ function record(k,l={}){
  show(title,field('value',first+' *',l.value,'required '+(unit?number:''))+
  (second?field('detail',second,l.detail):'')+field('date',date,l.date||day(),'required type="date" max="'+day()+'"')+
  field('time','Время',l.time??new Date().toTimeString().slice(0,5),'type="time"')+
- field('next','Следующая дата',l.next,'type="date"')+note(l.note)+(l.id?btn('delete:'+l.id,'Удалить запись','danger'):''),
+ (k==='vet'?`<label>Заключение ветеринара<textarea rows="5" name="conclusion" maxlength="16000" placeholder="Результаты осмотра, диагноз">${esc(l.conclusion)}</textarea></label>
+ <label>Назначения и рекомендации<textarea rows="4" name="advice" maxlength="16000" placeholder="Назначения врача и дальнейший уход">${esc(l.advice)}</textarea></label>`:'')+
+ field('next',k==='vet'?'Следующий визит':'Следующая дата',l.next,'type="date"')+note(l.note)+(l.id?btn('delete:'+l.id,'Удалить запись','danger'):''),
  data=>{
   if(!data.value)throw Error('Заполните обязательное поле')
   if(data.next&&data.next<data.date)throw Error('Следующая дата раньше даты записи')
@@ -252,6 +363,7 @@ function restore(){
    pets=JSON.parse(await $('form input').files[0].text()).pets
    if(!Array.isArray(pets)||!pets.length)throw Error()
    for(let p of pets){
+    if(p.photoSource&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photoSource))throw Error()
     if('favorites' in p&&(!Array.isArray(p.favorites)||p.favorites.some(k=>!favoriteKeys.includes(k))||new Set(p.favorites).size!==p.favorites.length))throw Error()
     if(!p.name||!Array.isArray(p.logs)||Object.entries(p).some(([k,v])=>k!=='logs'&&k!=='favorites'&&typeof v!=='string')||(p.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo)))throw Error()
     p.id=crypto.randomUUID()

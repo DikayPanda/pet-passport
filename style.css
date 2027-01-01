@@ -133,3 +133,17 @@ dialog{margin:auto auto 0;border-radius:26px 26px 0 0;padding-bottom:calc(20px +
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 .install{color:var(--accent);gap:6px;font-weight:600;background:white;border-radius:30px;padding:11px 15px}.install svg{width:20px;height:20px}@media(max-width:620px){.install span{display:none}.install{padding:9px}}@media(max-width:360px){h1{font-size:25px}header{gap:5px}.example{padding:3px}}
+[hidden]{display:none!important}
+.editCrop,.crop button{color:var(--accent);font-weight:600;min-height:44px}
+.editCrop{margin:auto}
+.editCrop+.clear{margin:0 auto 12px}
+.crop{background:white;border-radius:22px;padding:14px 18px;text-align:center}
+.crop canvas{display:block;width:min(100%,300px,44dvh);height:auto;margin:0 auto 12px;border-radius:50%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.crop canvas:active{cursor:grabbing}
+.crop label{text-align:left;margin-bottom:0}
+.crop output{float:right;font-variant-numeric:tabular-nums}
+.crop input{padding:0;margin:0;accent-color:var(--accent)}
+.crop>div{display:flex;justify-content:space-between}
+.crop button:last-child{padding:0 20px;color:white;background:var(--accent);border-radius:24px}
+textarea{line-height:1.45;resize:vertical}
+.line .report{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;color:#464657;margin:5px 0}
