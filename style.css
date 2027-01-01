@@ -1,3 +1,8 @@
+.favorites{display:flex;align-items:baseline;justify-content:space-between}
+.favorites button{color:var(--accent);font-weight:500;min-height:44px}
+.choice{display:flex;align-items:center;margin:0;padding:9px 15px;gap:12px;color:inherit;font-size:16px;cursor:pointer}
+.choice+.choice{border-top:1px solid #eeeef4}
+.choice input{margin:0 0 0 auto;min-height:0;width:24px;height:24px;accent-color:var(--accent);cursor:pointer;padding:0}
 *{box-sizing:border-box}
 :root{font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#191924;background:#f4f4fa;--accent:#6158e9;--gray:#727282}
 body,h1,h2,p{margin:0}

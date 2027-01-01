@@ -1,6 +1,6 @@
 const prefix='lapa-passport-'
-const version=prefix+'1'
-const files=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./dog.webp']
+const version=prefix+'2'
+const files=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./paw-180.png','./paw-192.png','./paw-512.png','./dog.webp']
 self.addEventListener('install', e=>e.waitUntil((async()=>{
   const cache=await caches.open(version)
   await cache.addAll(files.map(path=>new Request(path,{cache:'reload'})))

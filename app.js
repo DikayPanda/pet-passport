@@ -71,7 +71,24 @@ function tile(k){
 function row(l,plan=false){
  return line('record:'+l.id,`<b>${val(l)}</b>`,stamp(l.k),plan?types[l.k][0]:' '+[fmt(l.date,true),l.time,l.detail].filter(Boolean).join(' · ')).replace('</span><svg',`</span>${plan?'<em>'+fmt(l.next)+'</em>':''}<svg`)
 }
+const defaultFavorites=['weight','breath','vaccine','drug']
+const favoriteKeys=[...defaultFavorites,...Object.keys(types).filter(k=>!defaultFavorites.includes(k))]
+function editFavorites(p){
+ const current=p.favorites??defaultFavorites
+ const options=favoriteKeys.map(k=>`<label class="choice">${stamp(k)}${types[k][0]}<input type="checkbox" name="${k}" ${current.includes(k)?'checked':''}></label>`)
+ show('Избранное','<section>'+options.join('')+'</section><p>Все разделы и записи останутся в «Обзоре».</p>',data=>{
+  const selected=favoriteKeys.filter(k=>Object.hasOwn(data,k))
+  if(p===demo){
+   demo.favorites=selected
+   dialog.close()
+   render()
+   return
+  }
+  return commit((s,active)=>{active.favorites=selected})
+ })
+}
 function home(p){
+ const favorites=p.favorites??defaultFavorites
  const seen=new Set()
  const plans=logs().filter(l=>{
   const key=l.k+':'+(types[l.k][5]?'':l.value.toLowerCase())
@@ -84,7 +101,8 @@ function home(p){
  <div class="stats"><div>Возраст<b>${age(p.birth)}</b></div><div>Вес<b>${logs('weight')[0]?val(logs('weight')[0]):'—'}</b></div><div>Окрас<b>${esc(p.color||'—')}</b></div></div></div>
  <div class="portrait ${p===demo?'sample':''}">${p.photo?'<img alt="" src="'+esc(p.photo)+'">':icon('paw')}</div>
  <span class="corner">${icon('right')}</span><span class="print">${icon('paw')}</span>`,'hero')+
- '<h2>Избранное</h2><div class="tiles">'+['weight','breath','vaccine','drug'].map(tile).join('')+'</div>'+
+ '<div class="favorites"><h2>Избранное</h2>'+btn('favorites','Изменить')+'</div>'+
+ (favorites.length?'<div class="tiles">'+favorites.map(tile).join('')+'</div>':'<section>'+line('favorites','Добавить разделы',icon('plus'))+'</section>')+
  (plans.length?'<h2>Ближайшие события</h2><section>'+plans.map(l=>row(l,true)).join('')+'</section>':'')+
  (p===demo?btn(installed()?'new':'install',installed()?'Создать паспорт питомца':'Установить приложение','primary'):'')
 }
@@ -234,7 +252,8 @@ function restore(){
    pets=JSON.parse(await $('form input').files[0].text()).pets
    if(!Array.isArray(pets)||!pets.length)throw Error()
    for(let p of pets){
-    if(!p.name||!Array.isArray(p.logs)||Object.entries(p).some(([k,v])=>k!=='logs'&&typeof v!=='string')||(p.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo)))throw Error()
+    if('favorites' in p&&(!Array.isArray(p.favorites)||p.favorites.some(k=>!favoriteKeys.includes(k))||new Set(p.favorites).size!==p.favorites.length))throw Error()
+    if(!p.name||!Array.isArray(p.logs)||Object.entries(p).some(([k,v])=>k!=='logs'&&k!=='favorites'&&typeof v!=='string')||(p.photo&&!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.photo)))throw Error()
     p.id=crypto.randomUUID()
     for(let l of p.logs){
      if(!Object.hasOwn(types,l.k)||!l.value||!/^\d{4}-\d\d-\d\d$/.test(l.date)||Object.values(l).some(v=>typeof v!=='string')||(types[l.k][5]&&!Number.isFinite(+l.value)))throw Error()
@@ -252,6 +271,7 @@ document.addEventListener('click',async e=>{
  try{
  switch(a){
  case 'close':return dialog.close()
+ case 'favorites':return editFavorites(p)
  case 'home':case 'browse':tab=a;category='';break
  case 'back':category='';break
  case 'open':category=id;break
